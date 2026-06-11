@@ -1,0 +1,78 @@
+<template>
+  <div>
+    <div class="app-header">
+      <h1>
+        <el-icon size="24"><Warning /></el-icon>
+        伤医闹医事件联动处置系统
+      </h1>
+      <div class="user-info">
+        <el-icon><User /></el-icon>
+        <span>值班员：李值班</span>
+      </div>
+    </div>
+
+    <div class="app-main">
+      <div class="page-container">
+        <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+          <el-tab-pane label="事件列表" name="list">
+            <IncidentList @view-detail="viewDetail" />
+          </el-tab-pane>
+          <el-tab-pane label="统计分析" name="stats">
+            <Stats />
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+    </div>
+
+    <el-drawer
+      v-model="detailVisible"
+      title="事件详情"
+      direction="rtl"
+      size="60%"
+      :before-close="closeDetail"
+    >
+      <IncidentDetail
+        v-if="detailVisible && currentId"
+        :id="currentId"
+        @refresh="refreshList"
+        @close="closeDetail"
+      />
+    </el-drawer>
+  </div>
+</template>
+
+<script setup>
+import { ref } from "vue";
+import IncidentList from "./views/IncidentList.vue";
+import IncidentDetail from "./views/IncidentDetail.vue";
+import Stats from "./views/Stats.vue";
+
+const activeTab = ref("list");
+const detailVisible = ref(false);
+const currentId = ref(null);
+const listRef = ref(null);
+
+const handleTabChange = () => {};
+
+const viewDetail = (id) => {
+  currentId.value = id;
+  detailVisible.value = true;
+};
+
+const closeDetail = () => {
+  detailVisible.value = false;
+};
+
+const refreshList = () => {
+  activeTab.value = "list";
+};
+</script>
+
+<style scoped>
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+</style>
