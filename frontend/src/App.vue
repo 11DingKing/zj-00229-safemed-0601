@@ -15,7 +15,18 @@
       <div class="page-container">
         <el-tabs v-model="activeTab" @tab-change="handleTabChange">
           <el-tab-pane label="事件列表" name="list">
-            <IncidentList @view-detail="viewDetail" />
+            <div class="list-layout">
+              <div class="list-main">
+                <IncidentList ref="listRef" @view-detail="viewDetail" />
+              </div>
+              <div class="list-side">
+                <TaskPanel
+                  :department="currentDept"
+                  @view-incident="viewDetail"
+                  @task-updated="onTaskUpdated"
+                />
+              </div>
+            </div>
           </el-tab-pane>
           <el-tab-pane label="统计分析" name="stats">
             <Stats />
@@ -46,10 +57,12 @@ import { ref } from "vue";
 import IncidentList from "./views/IncidentList.vue";
 import IncidentDetail from "./views/IncidentDetail.vue";
 import Stats from "./views/Stats.vue";
+import TaskPanel from "./views/TaskPanel.vue";
 
 const activeTab = ref("list");
 const detailVisible = ref(false);
 const currentId = ref(null);
+const currentDept = ref("医院安保科");
 const listRef = ref(null);
 
 const handleTabChange = () => {};
@@ -66,6 +79,8 @@ const closeDetail = () => {
 const refreshList = () => {
   activeTab.value = "list";
 };
+
+const onTaskUpdated = () => {};
 </script>
 
 <style scoped>
@@ -74,5 +89,21 @@ const refreshList = () => {
   align-items: center;
   gap: 8px;
   font-size: 14px;
+}
+
+.list-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.list-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-side {
+  width: 420px;
+  flex-shrink: 0;
 }
 </style>

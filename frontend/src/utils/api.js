@@ -47,4 +47,36 @@ export default {
   getDict() {
     return request.get("/dict");
   },
+
+  getTasks(params) {
+    return request.get("/tasks", { params });
+  },
+  getTask(id) {
+    return request.get(`/tasks/${id}`);
+  },
+  getTasksByDepartment(dept) {
+    return request.get(`/tasks/department/${encodeURIComponent(dept)}/summary`);
+  },
+  getIncidentTasks(id) {
+    return request.get(`/incidents/${id}/tasks`);
+  },
+  createTask(incidentId, data) {
+    return request.post(`/incidents/${incidentId}/tasks`, data);
+  },
+  acknowledgeTask(id, data) {
+    return request.post(`/tasks/${id}/acknowledge`, data);
+  },
+  completeTask(id, data) {
+    return request.post(`/tasks/${id}/complete`, data);
+  },
+
+  getTaskStatsOverview() {
+    return request.get("/stats/tasks/overview");
+  },
+  getTaskDeadlineRate(params) {
+    return request.get("/stats/tasks/deadline-rate", { params });
+  },
+  getTaskDrilldown(params) {
+    return request.get("/stats/tasks/drilldown", { params });
+  },
 };

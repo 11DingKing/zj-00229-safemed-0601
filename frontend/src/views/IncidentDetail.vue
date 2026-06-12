@@ -119,6 +119,96 @@
           class="detail-section-title"
           style="margin-bottom: 0; border: none; padding: 0"
         >
+          协同任务
+          <el-badge
+            v-if="incidentTasks.length > 0"
+            :value="incidentTasks.length"
+            style="margin-left: 8px; vertical-align: middle"
+          />
+        </h3>
+        <el-button
+          type="primary"
+          size="small"
+          @click="openTaskDialog"
+          :disabled="incident.status === 'closed'"
+        >
+          <el-icon><Plus /></el-icon>派发任务
+        </el-button>
+      </div>
+
+      <div
+        v-if="incidentTasks.length === 0"
+        style="color: #9ca3af; text-align: center; padding: 20px"
+      >
+        暂无协同任务，点击上方按钮派发
+      </div>
+      <div v-else class="inc-task-list">
+        <div
+          v-for="task in incidentTasks"
+          :key="task.id"
+          :class="['inc-task-card', task.is_overdue ? 'inc-task-overdue' : '']"
+        >
+          <div class="inc-task-head">
+            <span class="inc-task-no">{{ task.task_no }}</span>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <span
+                v-if="task.is_overdue"
+                class="inc-task-badge inc-badge-overdue"
+                >超时 -{{ task.score_deducted }}分</span
+              >
+              <span :class="['inc-task-badge', 'inc-badge-' + task.status]">{{
+                task.status_text
+              }}</span>
+              <span
+                :class="['urgency-tag', 'urgency-' + task.urgency_level]"
+                style="font-size: 11px; padding: 2px 6px"
+                >{{ task.urgency_text }}</span
+              >
+            </div>
+          </div>
+          <div class="inc-task-title">{{ task.title }}</div>
+          <div v-if="task.description" class="inc-task-desc">
+            {{ task.description }}
+          </div>
+          <div class="inc-task-meta">
+            <span>承办: {{ task.receive_department }}</span>
+            <span v-if="task.receive_user"
+              >签收人: {{ task.receive_user }}</span
+            >
+            <span>时限: {{ formatTime(task.deadline) }}</span>
+            <span
+              v-if="
+                task.remaining_hours !== null && task.status !== 'completed'
+              "
+            >
+              (剩{{ task.remaining_hours }}h)
+            </span>
+            <span
+              v-if="task.elapsed_hours !== null && task.status === 'completed'"
+            >
+              用时{{ task.elapsed_hours }}h
+            </span>
+          </div>
+          <div v-if="task.completion_result" class="inc-task-result">
+            <strong>完成情况:</strong> {{ task.completion_result }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-card">
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 16px;
+        "
+      >
+        <h3
+          class="detail-section-title"
+          style="margin-bottom: 0; border: none; padding: 0"
+        >
           处置流水
         </h3>
         <el-button
@@ -291,6 +381,91 @@
         <el-button type="primary" @click="submitOpinion">提交</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="taskDialogVisible"
+      title="派发协同任务"
+      width="560px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        :model="taskForm"
+        label-width="100px"
+        :rules="taskRules"
+        ref="taskFormRef"
+      >
+        <el-form-item label="任务标题" prop="title">
+          <el-input v-model="taskForm.title" placeholder="请输入任务标题" />
+        </el-form-item>
+        <el-form-item label="任务描述">
+          <el-input
+            v-model="taskForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请描述任务内容和要求"
+          />
+        </el-form-item>
+        <el-form-item label="派发部门" prop="assign_department">
+          <el-select
+            v-model="taskForm.assign_department"
+            placeholder="请选择派发部门"
+            style="width: 100%"
+            filterable
+          >
+            <el-option
+              v-for="d in deptList"
+              :key="d.name"
+              :label="d.name"
+              :value="d.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="派发人" prop="assign_user">
+          <el-input
+            v-model="taskForm.assign_user"
+            placeholder="请输入派发人姓名"
+          />
+        </el-form-item>
+        <el-form-item label="承办部门" prop="receive_department">
+          <el-select
+            v-model="taskForm.receive_department"
+            placeholder="请选择承办部门"
+            style="width: 100%"
+            filterable
+          >
+            <el-option
+              v-for="d in deptList"
+              :key="d.name"
+              :label="d.name"
+              :value="d.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="紧急程度" prop="urgency_level">
+          <el-radio-group v-model="taskForm.urgency_level">
+            <el-radio
+              v-for="u in dict.urgencies"
+              :key="u.value"
+              :value="u.value"
+              >{{ u.label }}</el-radio
+            >
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="处置时限">
+          <el-date-picker
+            v-model="taskForm.deadline"
+            type="datetime"
+            placeholder="留空则按紧急程度自动计算"
+            style="width: 100%"
+            value-format="YYYY-MM-DD HH:mm:ss"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="taskDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitTask">确认派发</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -311,7 +486,9 @@ const emit = defineEmits(["refresh", "close"]);
 const incident = ref(null);
 const logs = ref([]);
 const opinions = ref([]);
-const dict = ref({ types: [], statuses: [], urgencies: [] });
+const incidentTasks = ref([]);
+const deptList = ref([]);
+const dict = ref({ types: [], statuses: [], urgencies: [], task_statuses: [] });
 
 const dispositionDialogVisible = ref(false);
 const dispositionFormRef = ref(null);
@@ -343,6 +520,32 @@ const opinionForm = reactive({
 const opinionRules = {
   title: [{ required: true, message: "请输入舆情标题", trigger: "blur" }],
   url: [{ required: true, message: "请输入舆情链接", trigger: "blur" }],
+};
+
+const taskDialogVisible = ref(false);
+const taskFormRef = ref(null);
+const taskForm = reactive({
+  title: "",
+  description: "",
+  assign_department: "",
+  assign_user: "",
+  receive_department: "",
+  urgency_level: "high",
+  deadline: "",
+});
+
+const taskRules = {
+  title: [{ required: true, message: "请输入任务标题", trigger: "blur" }],
+  assign_department: [
+    { required: true, message: "请选择派发部门", trigger: "change" },
+  ],
+  assign_user: [{ required: true, message: "请输入派发人", trigger: "blur" }],
+  receive_department: [
+    { required: true, message: "请选择承办部门", trigger: "change" },
+  ],
+  urgency_level: [
+    { required: true, message: "请选择紧急程度", trigger: "change" },
+  ],
 };
 
 const NEXT_STATUS = {
@@ -381,6 +584,11 @@ const spreadLevelText = (level) => {
   return map[level] || level;
 };
 
+const formatTime = (t) => {
+  if (!t) return "-";
+  return String(t).replace("T", " ").slice(0, 16);
+};
+
 const fetchDetail = () => {
   api.getIncident(props.id).then((res) => {
     incident.value = res;
@@ -389,9 +597,21 @@ const fetchDetail = () => {
   });
 };
 
+const fetchTasks = () => {
+  api.getIncidentTasks(props.id).then((res) => {
+    incidentTasks.value = res.list || [];
+  });
+};
+
 const fetchDict = () => {
   api.getDict().then((res) => {
     dict.value = res;
+  });
+};
+
+const fetchDepartments = () => {
+  api.getDepartments().then((res) => {
+    deptList.value = res;
   });
 };
 
@@ -452,17 +672,148 @@ const submitOpinion = () => {
   });
 };
 
+const openTaskDialog = () => {
+  taskForm.title = "";
+  taskForm.description = "";
+  taskForm.assign_department = "医院值班室";
+  taskForm.assign_user = "李值班";
+  taskForm.receive_department = "";
+  taskForm.urgency_level = incident.value?.urgency_level || "high";
+  taskForm.deadline = "";
+  taskDialogVisible.value = true;
+};
+
+const submitTask = () => {
+  taskFormRef.value.validate((valid) => {
+    if (valid) {
+      const data = { ...taskForm };
+      if (!data.deadline) delete data.deadline;
+      api
+        .createTask(props.id, data)
+        .then(() => {
+          ElMessage.success("任务派发成功");
+          taskDialogVisible.value = false;
+          fetchTasks();
+          emit("refresh");
+        })
+        .catch((e) => {
+          ElMessage.error(e?.response?.data?.error || "派发失败，请重试");
+        });
+    }
+  });
+};
+
 watch(
   () => props.id,
   () => {
     if (props.id) {
       fetchDetail();
+      fetchTasks();
     }
   },
 );
 
 onMounted(() => {
   fetchDict();
+  fetchDepartments();
   fetchDetail();
+  fetchTasks();
 });
 </script>
+
+<style scoped>
+.inc-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inc-task-card {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 12px 16px;
+  transition: border-color 0.2s;
+}
+
+.inc-task-card:hover {
+  border-color: #93c5fd;
+}
+
+.inc-task-overdue {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.inc-task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.inc-task-no {
+  font-family: monospace;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.inc-task-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.inc-badge-pending_acknowledge {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.inc-badge-acknowledged,
+.inc-badge-processing {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.inc-badge-completed {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.inc-badge-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.inc-task-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #1f2937;
+  margin-bottom: 4px;
+}
+
+.inc-task-desc {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+
+.inc-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.inc-task-result {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e5e7eb;
+  font-size: 13px;
+  color: #374151;
+  line-height: 1.5;
+}
+</style>

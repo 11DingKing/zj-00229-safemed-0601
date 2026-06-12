@@ -47,6 +47,75 @@
       </el-col>
     </el-row>
 
+    <el-row :gutter="16" style="margin-bottom: 20px">
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #e0e7ff">
+            <el-icon color="#4338ca"><List /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.total }}</div>
+            <div class="label">协同任务总数</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #fef3c7">
+            <el-icon color="#b45309"><Bell /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.pending_acknowledge }}</div>
+            <div class="label">待签收</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #dbeafe">
+            <el-icon color="#1d4ed8"><Loading /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.processing }}</div>
+            <div class="label">处置中</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #fee2e2">
+            <el-icon color="#dc2626"><WarnTriangleFilled /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.overdue }}</div>
+            <div class="label">超时任务</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #d1fae5">
+            <el-icon color="#059669"><CircleCheck /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.completed }}</div>
+            <div class="label">已完成</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="4">
+        <div class="stat-card task-stat-mini">
+          <div class="icon" style="background: #fce7f3">
+            <el-icon color="#be185d"><Minus /></el-icon>
+          </div>
+          <div class="info">
+            <div class="value">{{ taskOverview.total_deduction }}</div>
+            <div class="label">累计扣分</div>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
     <el-row :gutter="16">
       <el-col :span="12">
         <div class="detail-card">
@@ -224,6 +293,297 @@
         </div>
       </el-col>
     </el-row>
+
+    <div class="detail-card" style="margin-top: 16px">
+      <h3 class="detail-section-title">各部门任务时限达标率</h3>
+
+      <div class="deadline-summary">
+        <div class="dl-summary-item">
+          <span class="dl-s-label">总任务</span>
+          <span class="dl-s-value">{{ deadlineSummary.total }}</span>
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">已完成</span>
+          <span class="dl-s-value" style="color: #059669">{{
+            deadlineSummary.completed
+          }}</span>
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">按时完成</span>
+          <span class="dl-s-value" style="color: #1d4ed8">{{
+            deadlineSummary.on_time
+          }}</span>
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">超时</span>
+          <span class="dl-s-value" style="color: #dc2626">{{
+            deadlineSummary.overdue
+          }}</span>
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">总扣分</span>
+          <span class="dl-s-value" style="color: #be185d">{{
+            deadlineSummary.total_deduction
+          }}</span>
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">总达标率</span>
+          <span class="dl-s-value" style="color: #059669; font-size: 22px"
+            >{{ deadlineSummary.deadline_rate }}%</span
+          >
+        </div>
+        <div class="dl-summary-item">
+          <span class="dl-s-label">总完成率</span>
+          <span class="dl-s-value" style="color: #1d4ed8; font-size: 22px"
+            >{{ deadlineSummary.completion_rate }}%</span
+          >
+        </div>
+      </div>
+
+      <el-table
+        :data="deadlineRateData"
+        stripe
+        style="margin-top: 16px"
+        @row-click="drilldownDept"
+        class="clickable-table"
+      >
+        <el-table-column prop="department" label="部门" width="180" />
+        <el-table-column
+          prop="total"
+          label="任务总数"
+          width="90"
+          align="center"
+        />
+        <el-table-column
+          prop="completed"
+          label="已完成"
+          width="90"
+          align="center"
+        />
+        <el-table-column
+          prop="on_time"
+          label="按时完成"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span style="color: #059669; font-weight: 600">{{
+              row.on_time
+            }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="overdue" label="超时" width="80" align="center">
+          <template #default="{ row }">
+            <span
+              :style="{
+                color: row.overdue > 0 ? '#dc2626' : '#6b7280',
+                fontWeight: row.overdue > 0 ? '600' : '400',
+              }"
+            >
+              {{ row.overdue }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="时限达标率" width="160">
+          <template #default="{ row }">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <el-progress
+                :percentage="row.deadline_rate"
+                :stroke-width="10"
+                :show-text="false"
+                :color="getRateColor(row.deadline_rate)"
+                style="flex: 1"
+              />
+              <span
+                :style="{
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  color: getRateTextColor(row.deadline_rate),
+                  minWidth: '45px',
+                }"
+              >
+                {{ row.deadline_rate }}%
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="完成率" width="140">
+          <template #default="{ row }">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <el-progress
+                :percentage="row.completion_rate"
+                :stroke-width="10"
+                :show-text="false"
+                style="flex: 1"
+              />
+              <span style="font-size: 13px; color: #6b7280; min-width: 45px">
+                {{ row.completion_rate }}%
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="avg_completion_hours"
+          label="平均用时(h)"
+          width="110"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span>{{ row.avg_completion_hours || "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="total_deduction"
+          label="累计扣分"
+          width="100"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span
+              :style="{
+                color: row.total_deduction > 0 ? '#dc2626' : '#6b7280',
+                fontWeight: row.total_deduction > 0 ? '600' : '400',
+              }"
+            >
+              {{ row.total_deduction > 0 ? "-" + row.total_deduction : 0 }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="80" align="center">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              link
+              size="small"
+              @click.stop="drilldownDept(row)"
+            >
+              下钻
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <el-drawer
+      v-model="drilldownVisible"
+      :title="'处置时长下钻 - ' + drilldownDeptName"
+      direction="rtl"
+      size="65%"
+    >
+      <div v-if="drilldownVisible">
+        <div class="drilldown-filters">
+          <el-select
+            v-model="drilldownStatus"
+            placeholder="任务状态"
+            style="width: 140px"
+            clearable
+            @change="fetchDrilldown"
+          >
+            <el-option label="全部状态" value="all" />
+            <el-option label="待签收" value="pending_acknowledge" />
+            <el-option label="处置中" value="processing" />
+            <el-option label="已完成" value="completed" />
+            <el-option label="已超时" value="overdue" />
+          </el-select>
+        </div>
+
+        <el-table :data="drilldownList" stripe style="margin-top: 12px">
+          <el-table-column prop="task_no" label="任务编号" width="150">
+            <template #default="{ row }">
+              <span style="font-family: monospace; font-size: 13px">{{
+                row.task_no
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="title"
+            label="任务标题"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column label="关联事件" width="130">
+            <template #default="{ row }">
+              <span style="font-family: monospace; font-size: 12px">{{
+                row.incident_no
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="事件类型" width="100">
+            <template #default="{ row }">
+              <span style="font-size: 12px">{{ row.incident_type }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="医院" width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span style="font-size: 12px">{{ row.hospital }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="紧急程度" width="90">
+            <template #default="{ row }">
+              <span
+                :class="['urgency-tag', 'urgency-' + row.urgency_level]"
+                style="font-size: 11px; padding: 2px 6px"
+              >
+                {{ row.urgency_text }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span :class="['drilldown-status', 'ds-' + row.status]">{{
+                row.status_text
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="assign_time" label="派发时间" width="140">
+            <template #default="{ row }">
+              <span style="font-size: 12px">{{
+                formatTime(row.assign_time)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="时限" width="140">
+            <template #default="{ row }">
+              <span style="font-size: 12px">{{
+                formatTime(row.deadline)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="用时/剩余" width="100" align="center">
+            <template #default="{ row }">
+              <span
+                v-if="row.status === 'completed'"
+                style="color: #059669; font-weight: 600"
+                >{{ row.elapsed_hours }}h</span
+              >
+              <span
+                v-else-if="row.remaining_hours !== null"
+                :style="{
+                  color: row.is_overdue
+                    ? '#dc2626'
+                    : row.remaining_hours <= 1
+                      ? '#ea580c'
+                      : '#6b7280',
+                }"
+              >
+                {{ row.is_overdue ? "已超时" : row.remaining_hours + "h" }}
+              </span>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="扣分" width="70" align="center">
+            <template #default="{ row }">
+              <span
+                v-if="row.score_deducted > 0"
+                style="color: #dc2626; font-weight: 600"
+                >-{{ row.score_deducted }}</span
+              >
+              <span v-else style="color: #6b7280">0</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -240,6 +600,31 @@ const overview = ref({
 });
 const byTypeData = ref([]);
 const byHospitalData = ref([]);
+
+const taskOverview = ref({
+  total: 0,
+  pending_acknowledge: 0,
+  processing: 0,
+  completed: 0,
+  overdue: 0,
+  total_deduction: 0,
+});
+
+const deadlineRateData = ref([]);
+const deadlineSummary = ref({
+  total: 0,
+  completed: 0,
+  on_time: 0,
+  overdue: 0,
+  total_deduction: 0,
+  deadline_rate: 0,
+  completion_rate: 0,
+});
+
+const drilldownVisible = ref(false);
+const drilldownDeptName = ref("");
+const drilldownStatus = ref("all");
+const drilldownList = ref([]);
 
 const totalCount = computed(() => overview.value.total);
 
@@ -273,6 +658,23 @@ const getTypeColor = (type) => {
   return colors[type] || "#6b7280";
 };
 
+const getRateColor = (rate) => {
+  if (rate >= 90) return "#059669";
+  if (rate >= 70) return "#d97706";
+  return "#dc2626";
+};
+
+const getRateTextColor = (rate) => {
+  if (rate >= 90) return "#059669";
+  if (rate >= 70) return "#d97706";
+  return "#dc2626";
+};
+
+const formatTime = (t) => {
+  if (!t) return "-";
+  return String(t).replace("T", " ").slice(0, 16);
+};
+
 const fetchOverview = () => {
   api.getStatsOverview().then((res) => {
     overview.value = res;
@@ -291,9 +693,116 @@ const fetchByHospital = () => {
   });
 };
 
+const fetchTaskOverview = () => {
+  api.getTaskStatsOverview().then((res) => {
+    taskOverview.value = res;
+  });
+};
+
+const fetchDeadlineRate = () => {
+  api.getTaskDeadlineRate().then((res) => {
+    deadlineRateData.value = res.departments || [];
+    deadlineSummary.value = res.summary || {};
+  });
+};
+
+const drilldownDept = (row) => {
+  drilldownDeptName.value = row.department;
+  drilldownStatus.value = "all";
+  drilldownVisible.value = true;
+  fetchDrilldown();
+};
+
+const fetchDrilldown = () => {
+  const params = { department: drilldownDeptName.value };
+  if (drilldownStatus.value && drilldownStatus.value !== "all") {
+    params.status = drilldownStatus.value;
+  }
+  api.getTaskDrilldown(params).then((res) => {
+    drilldownList.value = res.list || [];
+  });
+};
+
 onMounted(() => {
   fetchOverview();
   fetchByType();
   fetchByHospital();
+  fetchTaskOverview();
+  fetchDeadlineRate();
 });
 </script>
+
+<style scoped>
+.task-stat-mini .info .value {
+  font-size: 22px;
+}
+
+.deadline-summary {
+  display: flex;
+  gap: 24px;
+  padding: 16px 20px;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.dl-summary-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.dl-s-label {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.dl-s-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.clickable-table {
+  cursor: pointer;
+}
+
+.drilldown-filters {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.drilldown-status {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.ds-pending_acknowledge {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ds-processing {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.ds-completed {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.ds-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ds-acknowledged {
+  background: #dbeafe;
+  color: #1e40af;
+}
+</style>
