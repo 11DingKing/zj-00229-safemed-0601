@@ -251,10 +251,53 @@
       </div>
     </div>
 
+    <div v-if="incident.review" class="detail-card">
+      <h3 class="detail-section-title">
+        <el-icon style="vertical-align: -2px; margin-right: 4px"
+          ><Read
+        /></el-icon>
+        结案复盘
+      </h3>
+      <div class="review-meta">
+        <span><strong>复盘人：</strong>{{ incident.review.reviewer }}</span>
+        <span
+          ><strong>复盘时间：</strong>{{ incident.review.reviewed_at }}</span
+        >
+      </div>
+      <div class="review-block">
+        <div class="review-label">复盘小结</div>
+        <div class="review-content">{{ incident.review.summary }}</div>
+      </div>
+      <div class="review-block">
+        <div class="review-label">定性结论</div>
+        <div class="review-content review-qualitative">
+          {{ incident.review.qualitative }}
+        </div>
+      </div>
+      <div class="review-block">
+        <div class="review-label">处置要点</div>
+        <div
+          class="review-content review-keypoints"
+          style="white-space: pre-line"
+        >
+          {{ incident.review.key_points }}
+        </div>
+      </div>
+      <div style="margin-top: 12px; text-align: right">
+        <el-tag type="success" size="small"
+          >已沉淀为预案，可在「预案库」中查阅</el-tag
+        >
+      </div>
+    </div>
+
     <el-dialog
       v-model="dispositionDialogVisible"
-      title="添加处置记录"
-      width="500px"
+      :title="
+        dispositionForm.status === 'closed'
+          ? '结案登记（含复盘）'
+          : '添加处置记录'
+      "
+      :width="dispositionForm.status === 'closed' ? '720px' : '500px'"
       :close-on-click-modal="false"
     >
       <el-form
@@ -321,10 +364,59 @@
             placeholder="请输入处置详情备注"
           />
         </el-form-item>
+
+        <template v-if="dispositionForm.status === 'closed'">
+          <el-divider content-position="left">
+            <strong style="color: #b91c1c; font-size: 15px">
+              <el-icon style="vertical-align: -2px"><Warning /></el-icon>
+              结案复盘（必填）
+            </strong>
+          </el-divider>
+          <el-form-item label="复盘小结" prop="review.summary">
+            <el-input
+              v-model="dispositionForm.review.summary"
+              type="textarea"
+              :rows="3"
+              placeholder="请简要复盘整个事件的处置经过，总结经验教训"
+            />
+          </el-form-item>
+          <el-form-item label="定性结论" prop="review.qualitative">
+            <el-input
+              v-model="dispositionForm.review.qualitative"
+              type="textarea"
+              :rows="2"
+              placeholder="请对事件性质进行定性，如：典型暴力伤医事件/患者病逝引发聚集性医闹等"
+            />
+          </el-form-item>
+          <el-form-item label="处置要点" prop="review.key_points">
+            <el-input
+              v-model="dispositionForm.review.key_points"
+              type="textarea"
+              :rows="4"
+              placeholder="请分点列出关键处置要点，作为今后同类事件参考（换行分隔每点）"
+            />
+          </el-form-item>
+          <el-form-item label="复盘人" prop="review.reviewer">
+            <el-input
+              v-model="dispositionForm.review.reviewer"
+              placeholder="请输入复盘人姓名"
+            />
+          </el-form-item>
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="复盘内容将自动沉淀到系统预案库，新接报同类事件时系统将智能推送本案例处置要点"
+          />
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="dispositionDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitDisposition">提交</el-button>
+        <el-button type="primary" @click="submitDisposition">
+          {{
+            dispositionForm.status === "closed" ? "提交结案并沉淀预案" : "提交"
+          }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -498,14 +590,50 @@ const dispositionForm = reactive({
   department: "",
   operator: "",
   remark: "",
+  review: {
+    summary: "",
+    qualitative: "",
+    key_points: "",
+    reviewer: "",
+  },
 });
 
-const dispositionRules = {
+const buildDispositionRules = () => ({
   status: [{ required: true, message: "请选择处置状态", trigger: "change" }],
   action: [{ required: true, message: "请输入处置动作", trigger: "blur" }],
   department: [{ required: true, message: "请输入执行部门", trigger: "blur" }],
   operator: [{ required: true, message: "请输入操作人", trigger: "blur" }],
-};
+  "review.summary": [
+    {
+      required: true,
+      message: "结案必填复盘小结",
+      trigger: "blur",
+    },
+  ],
+  "review.qualitative": [
+    {
+      required: true,
+      message: "结案必填定性结论",
+      trigger: "blur",
+    },
+  ],
+  "review.key_points": [
+    {
+      required: true,
+      message: "结案必填处置要点",
+      trigger: "blur",
+    },
+  ],
+  "review.reviewer": [
+    {
+      required: true,
+      message: "结案必填复盘人",
+      trigger: "blur",
+    },
+  ],
+});
+
+const dispositionRules = computed(buildDispositionRules);
 
 const opinionDialogVisible = ref(false);
 const opinionFormRef = ref(null);
@@ -624,23 +752,43 @@ const openDispositionDialog = () => {
   dispositionForm.department = "";
   dispositionForm.operator = "";
   dispositionForm.remark = "";
+  dispositionForm.review = {
+    summary: incident.value.review?.summary || "",
+    qualitative: incident.value.review?.qualitative || "",
+    key_points: incident.value.review?.key_points || "",
+    reviewer: incident.value.review?.reviewer || "",
+  };
   dispositionDialogVisible.value = true;
 };
 
 const submitDisposition = () => {
   dispositionFormRef.value.validate((valid) => {
     if (valid) {
+      const payload = {
+        status: dispositionForm.status,
+        action: dispositionForm.action,
+        department: dispositionForm.department,
+        operator: dispositionForm.operator,
+        remark: dispositionForm.remark,
+      };
+      if (dispositionForm.status === "closed") {
+        payload.review = { ...dispositionForm.review };
+      }
       api
-        .addDisposition(props.id, dispositionForm)
+        .addDisposition(props.id, payload)
         .then((res) => {
-          ElMessage.success("处置记录添加成功");
+          ElMessage.success(
+            dispositionForm.status === "closed"
+              ? "结案成功！复盘内容已沉淀为预案"
+              : "处置记录添加成功",
+          );
           dispositionDialogVisible.value = false;
           incident.value = res;
           logs.value = res.logs || [];
           emit("refresh");
         })
-        .catch(() => {
-          ElMessage.error("添加失败，请重试");
+        .catch((e) => {
+          ElMessage.error(e?.response?.data?.error || "添加失败，请重试");
         });
     }
   });
@@ -815,5 +963,51 @@ onMounted(() => {
   font-size: 13px;
   color: #374151;
   line-height: 1.5;
+}
+
+.review-meta {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.review-block {
+  margin-bottom: 14px;
+}
+
+.review-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3b82f6;
+  margin-bottom: 6px;
+  padding-left: 8px;
+  border-left: 3px solid #3b82f6;
+}
+
+.review-content {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #1f2937;
+  border: 1px solid #e2e8f0;
+}
+
+.review-qualitative {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+
+.review-keypoints {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #14532d;
 }
 </style>

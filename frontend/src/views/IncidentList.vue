@@ -47,6 +47,59 @@
       </el-col>
     </el-row>
 
+    <el-alert
+      v-if="
+        highRisk.summary &&
+        (highRisk.summary.total_high_risk_hospitals > 0 ||
+          highRisk.summary.total_high_risk_departments > 0)
+      "
+      type="error"
+      show-icon
+      :closable="false"
+      style="margin-bottom: 16px"
+    >
+      <template #title>
+        <div
+          style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap"
+        >
+          <strong style="font-size: 14px">
+            <el-icon style="vertical-align: -2px"><Warning /></el-icon>
+            风险提示：
+          </strong>
+          <span v-if="highRisk.summary.total_high_risk_hospitals > 0">
+            近30天高发单位：
+            <el-tag
+              v-for="h in highRisk.high_risk_hospitals.slice(0, 3)"
+              :key="h.hospital"
+              type="danger"
+              size="small"
+              effect="dark"
+              style="margin-right: 6px"
+            >
+              {{ h.hospital }}（{{ h.count }}件）
+            </el-tag>
+          </span>
+          <span v-if="highRisk.summary.total_high_risk_departments > 0">
+            高发科室（前3）：
+            <el-tag
+              v-for="d in highRisk.high_risk_departments.slice(0, 3)"
+              :key="d.hospital + d.department"
+              type="warning"
+              size="small"
+              style="margin-right: 6px"
+            >
+              {{ d.hospital }}{{ d.department }}（{{ d.count }}件）
+            </el-tag>
+          </span>
+          <span v-if="highRisk.summary.week_growth_rate > 0">
+            <el-tag size="small" type="danger" effect="plain">
+              周环比 ↑{{ highRisk.summary.week_growth_rate }}%
+            </el-tag>
+          </span>
+        </div>
+      </template>
+    </el-alert>
+
     <div class="detail-card">
       <div class="table-toolbar">
         <div class="filter-group">
@@ -259,6 +312,99 @@
             placeholder="请输入接报人姓名"
           />
         </el-form-item>
+
+        <template v-if="matchedData.risk_tip || matchedData.matches.length > 0">
+          <el-divider content-position="left">
+            <strong style="color: #1d4ed8; font-size: 14px">
+              <el-icon style="vertical-align: -2px"><MagicStick /></el-icon>
+              智能参考
+            </strong>
+          </el-divider>
+
+          <el-alert
+            v-if="matchedData.risk_tip"
+            type="warning"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 12px"
+          >
+            <template #title>
+              <strong>
+                <el-icon style="vertical-align: -2px"><Warning /></el-icon>
+                风险预警：
+              </strong>
+              {{ matchedData.risk_tip }}，请重点关注并加派力量！
+            </template>
+          </el-alert>
+
+          <div
+            v-if="matchedData.matches.length > 0"
+            style="
+              margin-bottom: 10px;
+              font-size: 13px;
+              font-weight: 600;
+              color: #1e40af;
+            "
+          >
+            <el-icon style="vertical-align: -2px"><Collection /></el-icon>
+            为您匹配到
+            {{ matchedData.matches.length }} 条同类历史处置预案，供参考：
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div
+              v-for="m in matchedData.matches"
+              :key="m.id"
+              class="plan-match-card"
+            >
+              <div class="pmc-head">
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <el-tag size="small" type="primary">{{ m.type_text }}</el-tag>
+                  <span class="pmc-title">{{ m.title }}</span>
+                </div>
+                <el-tag size="small" type="info" effect="plain">
+                  匹配度 {{ Math.max(60, Math.min(98, 60 + m.score * 2)) }}%
+                </el-tag>
+              </div>
+              <div class="pmc-reasons">
+                <el-tag
+                  v-for="r in m.match_reasons"
+                  :key="r"
+                  size="small"
+                  type="success"
+                  effect="light"
+                  style="margin-right: 4px"
+                  >{{ r }}</el-tag
+                >
+              </div>
+              <div class="pmc-block">
+                <span class="pmc-label">定性结论：</span>
+                {{ m.qualitative }}
+              </div>
+              <div class="pmc-block" style="white-space: pre-line">
+                <span class="pmc-label">处置要点：</span>
+                {{ m.key_points }}
+              </div>
+              <div
+                v-if="m.suggested_steps && m.suggested_steps.length > 0"
+                class="pmc-block"
+              >
+                <span class="pmc-label">建议步骤：</span>
+                <ol class="pmc-steps">
+                  <li v-for="(step, idx) in m.suggested_steps" :key="idx">
+                    {{ step }}
+                  </li>
+                </ol>
+              </div>
+              <div v-if="m.reference_incident_no" class="pmc-ref">
+                参考案例：
+                <el-link type="primary" style="font-family: monospace">
+                  {{ m.reference_incident_no }}
+                </el-link>
+                ｜已被复用 {{ m.use_count }} 次
+              </div>
+            </div>
+          </div>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="reportDialogVisible = false">取消</el-button>
@@ -269,7 +415,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, onMounted, watch } from "vue";
 import { ElMessage } from "element-plus";
 import api from "../utils/api";
 
@@ -280,6 +426,18 @@ const hospitals = ref([]);
 const departments = ref([]);
 const dict = ref({ types: [], statuses: [], urgencies: [] });
 const overview = ref({ total: 0, pending: 0, critical: 0, closed: 0 });
+
+const highRisk = reactive({
+  high_risk_hospitals: [],
+  high_risk_departments: [],
+  summary: null,
+});
+
+const matchedData = reactive({
+  matches: [],
+  suggestions: [],
+  risk_tip: null,
+});
 
 const filter = reactive({
   status: "all",
@@ -332,6 +490,50 @@ const fetchOverview = () => {
   });
 };
 
+const fetchHighRisk = () => {
+  api
+    .getHighRiskStats({ threshold_hospital: 3, threshold_dept: 2, days: 30 })
+    .then((res) => {
+      highRisk.high_risk_hospitals = res.high_risk_hospitals || [];
+      highRisk.high_risk_departments = res.high_risk_departments || [];
+      highRisk.summary = res.summary || null;
+    });
+};
+
+const fetchMatchPlans = () => {
+  if (!reportForm.type) {
+    matchedData.matches = [];
+    matchedData.suggestions = [];
+    matchedData.risk_tip = null;
+    return;
+  }
+  const params = {
+    type: reportForm.type,
+  };
+  if (reportForm.hospital) params.hospital = reportForm.hospital;
+  if (reportForm.department) params.department = reportForm.department;
+  if (reportForm.description) params.description = reportForm.description;
+  api.matchPlans(params).then((res) => {
+    matchedData.matches = res.matches || [];
+    matchedData.suggestions = res.suggestions || [];
+    matchedData.risk_tip = res.risk_tip || null;
+  });
+};
+
+let matchTimer = null;
+watch(
+  () => [
+    reportForm.type,
+    reportForm.hospital,
+    reportForm.department,
+    reportForm.description,
+  ],
+  () => {
+    if (matchTimer) clearTimeout(matchTimer);
+    matchTimer = setTimeout(fetchMatchPlans, 200);
+  },
+);
+
 const fetchDict = () => {
   api.getDict().then((res) => {
     dict.value = res;
@@ -358,6 +560,9 @@ const openReportDialog = () => {
   reportForm.injury_impact = "";
   reportForm.urgency_level = "normal";
   reportForm.reporter = "";
+  matchedData.matches = [];
+  matchedData.suggestions = [];
+  matchedData.risk_tip = null;
   reportDialogVisible.value = true;
 };
 
@@ -393,5 +598,63 @@ onMounted(() => {
   fetchDepartments();
   fetchList();
   fetchOverview();
+  fetchHighRisk();
 });
 </script>
+
+<style scoped>
+.plan-match-card {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.pmc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.pmc-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #0c4a6e;
+}
+
+.pmc-reasons {
+  margin-bottom: 8px;
+}
+
+.pmc-block {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.pmc-label {
+  font-weight: 600;
+  color: #0369a1;
+}
+
+.pmc-steps {
+  margin: 4px 0 0 18px;
+  padding: 0;
+  color: #334155;
+}
+
+.pmc-steps li {
+  line-height: 1.8;
+  font-size: 13px;
+}
+
+.pmc-ref {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #7dd3fc;
+  font-size: 12px;
+  color: #64748b;
+}
+</style>

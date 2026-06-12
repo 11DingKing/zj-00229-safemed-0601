@@ -31,6 +31,9 @@
           <el-tab-pane label="统计分析" name="stats">
             <Stats />
           </el-tab-pane>
+          <el-tab-pane label="预案库" name="plans">
+            <PlanLibrary />
+          </el-tab-pane>
         </el-tabs>
       </div>
     </div>
@@ -58,6 +61,7 @@ import IncidentList from "./views/IncidentList.vue";
 import IncidentDetail from "./views/IncidentDetail.vue";
 import Stats from "./views/Stats.vue";
 import TaskPanel from "./views/TaskPanel.vue";
+import PlanLibrary from "./views/PlanLibrary.vue";
 
 const activeTab = ref("list");
 const detailVisible = ref(false);

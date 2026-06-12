@@ -119,6 +119,9 @@ app.get("/api/incidents/:id", (req, res) => {
       "SELECT * FROM public_opinions WHERE incident_id = ? ORDER BY created_at DESC",
     )
     .all(id);
+  const review = db
+    .prepare("SELECT * FROM case_reviews WHERE incident_id = ?")
+    .get(id);
 
   res.json({
     ...incident,
@@ -130,6 +133,7 @@ app.get("/api/incidents/:id", (req, res) => {
       status_text: STATUS_MAP[l.status] || l.status,
     })),
     opinions,
+    review: review || null,
   });
 });
 
@@ -215,7 +219,7 @@ const VALID_TRANSITIONS = {
 
 app.post("/api/incidents/:id/disposition", (req, res) => {
   const { id } = req.params;
-  const { status, action, department, operator, remark } = req.body;
+  const { status, action, department, operator, remark, review } = req.body;
 
   if (!status || !action || !department || !operator) {
     return res.status(400).json({ error: "缺少必要字段" });
@@ -233,6 +237,21 @@ app.post("/api/incidents/:id/disposition", (req, res) => {
     return res.status(400).json({
       error: `状态流转不合法：当前状态「${currentText}」不可流转至「${statusText}」，仅允许 ${allowed.map((s) => "「" + STATUS_MAP[s] + "」").join("→")}`,
     });
+  }
+
+  if (status === "closed") {
+    if (
+      !review ||
+      !review.summary ||
+      !review.qualitative ||
+      !review.key_points ||
+      !review.reviewer
+    ) {
+      return res.status(400).json({
+        error:
+          "结案必须填写结案复盘（复盘小结、定性、处置要点、复盘人均为必填项）",
+      });
+    }
   }
 
   const now = new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -256,14 +275,103 @@ app.post("/api/incidents/:id/disposition", (req, res) => {
   updateSql += " WHERE id = ?";
   updateParams.push(id);
 
-  db.prepare(updateSql).run(...updateParams);
+  const updateTxn = db.transaction(() => {
+    db.prepare(updateSql).run(...updateParams);
 
-  db.prepare(
-    `
-    INSERT INTO disposition_logs (incident_id, status, action, department, operator, remark)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `,
-  ).run(id, status, action, department, operator, remark || "");
+    db.prepare(
+      `
+      INSERT INTO disposition_logs (incident_id, status, action, department, operator, remark)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `,
+    ).run(id, status, action, department, operator, remark || "");
+
+    if (status === "closed" && review) {
+      const existing = db
+        .prepare("SELECT id FROM case_reviews WHERE incident_id = ?")
+        .get(id);
+      if (existing) {
+        db.prepare(
+          `
+          UPDATE case_reviews 
+          SET summary = ?, qualitative = ?, key_points = ?, reviewer = ?, reviewed_at = ?, updated_at = ?
+          WHERE incident_id = ?
+        `,
+        ).run(
+          review.summary,
+          review.qualitative,
+          review.key_points,
+          review.reviewer,
+          now,
+          now,
+          id,
+        );
+      } else {
+        db.prepare(
+          `
+          INSERT INTO case_reviews (incident_id, summary, qualitative, key_points, reviewer, reviewed_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `,
+        ).run(
+          id,
+          review.summary,
+          review.qualitative,
+          review.key_points,
+          review.reviewer,
+          now,
+        );
+      }
+
+      const planDate = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const prefixPlan = "YA-" + planDate;
+      const lastPlan = db
+        .prepare(
+          "SELECT plan_no FROM preparedness_plans WHERE plan_no LIKE ? ORDER BY id DESC LIMIT 1",
+        )
+        .get(prefixPlan + "%");
+      let seqPlan = "001";
+      if (lastPlan) {
+        const numMatch = lastPlan.plan_no.match(/(\d{3})$/);
+        if (numMatch) {
+          seqPlan = String(parseInt(numMatch[1]) + 1).padStart(3, "0");
+        }
+      }
+      const plan_no = prefixPlan + seqPlan;
+      const typeInitial = incident.type
+        ? incident.type.charAt(0).toUpperCase()
+        : "X";
+      const title = `【${INCIDENT_TYPES[incident.type] || incident.type}】${incident.hospital}${incident.department}处置预案（参考：${incident.incident_no}）`;
+      const suggestedSteps = JSON.stringify([
+        "1. 参考同类历史案例处置要点开展工作",
+        "2. 第一时间启动多部门联动机制",
+        "3. 按规范流程处置并做好记录留证",
+        "4. 处置完成后及时进行结案复盘",
+      ]);
+      db.prepare(
+        `
+        INSERT INTO preparedness_plans 
+        (plan_no, type, title, qualitative, key_points, suggested_steps, applicable_hospitals, applicable_departments, reference_incident_no, use_count)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      `,
+      ).run(
+        plan_no,
+        incident.type,
+        title,
+        review.qualitative,
+        review.key_points,
+        suggestedSteps,
+        incident.hospital,
+        incident.department,
+        incident.incident_no,
+      );
+    }
+  });
+
+  try {
+    updateTxn();
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: "保存失败，请重试" });
+  }
 
   const updated = db.prepare("SELECT * FROM incidents WHERE id = ?").get(id);
   const logs = db
@@ -271,6 +379,9 @@ app.post("/api/incidents/:id/disposition", (req, res) => {
       "SELECT * FROM disposition_logs WHERE incident_id = ? ORDER BY created_at ASC",
     )
     .all(id);
+  const reviewOut = db
+    .prepare("SELECT * FROM case_reviews WHERE incident_id = ?")
+    .get(id);
 
   res.json({
     ...updated,
@@ -281,6 +392,7 @@ app.post("/api/incidents/:id/disposition", (req, res) => {
       ...l,
       status_text: STATUS_MAP[l.status] || l.status,
     })),
+    review: reviewOut || null,
   });
 });
 
@@ -1029,6 +1141,396 @@ app.get("/api/stats/tasks/overview", (req, res) => {
     overdue,
     total_deduction: totalDeduction,
   });
+});
+
+app.get("/api/reviews/:incidentId", (req, res) => {
+  const { incidentId } = req.params;
+  const review = db
+    .prepare("SELECT * FROM case_reviews WHERE incident_id = ?")
+    .get(incidentId);
+  if (!review) {
+    return res.status(404).json({ error: "复盘不存在" });
+  }
+  res.json(review);
+});
+
+app.post("/api/reviews/:incidentId", (req, res) => {
+  const { incidentId } = req.params;
+  const { summary, qualitative, key_points, reviewer } = req.body;
+
+  if (!summary || !qualitative || !key_points || !reviewer) {
+    return res.status(400).json({ error: "缺少必填字段" });
+  }
+
+  const incident = db
+    .prepare("SELECT id, status FROM incidents WHERE id = ?")
+    .get(incidentId);
+  if (!incident) {
+    return res.status(404).json({ error: "事件不存在" });
+  }
+
+  const now = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const existing = db
+    .prepare("SELECT id FROM case_reviews WHERE incident_id = ?")
+    .get(incidentId);
+
+  if (existing) {
+    db.prepare(
+      `
+      UPDATE case_reviews 
+      SET summary = ?, qualitative = ?, key_points = ?, reviewer = ?, reviewed_at = ?, updated_at = ?
+      WHERE incident_id = ?
+    `,
+    ).run(summary, qualitative, key_points, reviewer, now, now, incidentId);
+  } else {
+    db.prepare(
+      `
+      INSERT INTO case_reviews (incident_id, summary, qualitative, key_points, reviewer, reviewed_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `,
+    ).run(incidentId, summary, qualitative, key_points, reviewer, now);
+  }
+
+  const review = db
+    .prepare("SELECT * FROM case_reviews WHERE incident_id = ?")
+    .get(incidentId);
+  res.json(review);
+});
+
+app.get("/api/plans", (req, res) => {
+  const { type, keyword, hospital, department } = req.query;
+
+  let sql = "SELECT * FROM preparedness_plans WHERE 1=1";
+  const params = [];
+
+  if (type && type !== "all") {
+    sql += " AND type = ?";
+    params.push(type);
+  }
+  if (keyword) {
+    sql +=
+      " AND (title LIKE ? OR qualitative LIKE ? OR key_points LIKE ? OR reference_incident_no LIKE ?)";
+    const kw = `%${keyword}%`;
+    params.push(kw, kw, kw, kw);
+  }
+  if (hospital) {
+    sql += " AND (applicable_hospitals LIKE ? OR applicable_hospitals IS NULL)";
+    params.push(`%${hospital}%`);
+  }
+  if (department) {
+    sql +=
+      " AND (applicable_departments LIKE ? OR applicable_departments IS NULL)";
+    params.push(`%${department}%`);
+  }
+
+  sql += " ORDER BY use_count DESC, created_at DESC";
+
+  const rows = db.prepare(sql).all(...params);
+
+  const result = rows.map((r) => ({
+    ...r,
+    type_text: INCIDENT_TYPES[r.type] || r.type,
+    suggested_steps: (() => {
+      try {
+        return JSON.parse(r.suggested_steps);
+      } catch {
+        return [];
+      }
+    })(),
+  }));
+
+  res.json({ list: result, total: result.length });
+});
+
+app.get("/api/plans/match", (req, res) => {
+  const { type, hospital, department, description } = req.query;
+
+  if (!type) {
+    return res.json({ matches: [], suggestions: [] });
+  }
+
+  const desc = description || "";
+  const kwKeywords = [];
+  const extractKws = (text) => {
+    const patterns = [
+      /抢救|死亡|病逝/g,
+      /手术|术后/g,
+      /家属/g,
+      /拉横幅|横幅|灵堂/g,
+      /抖音|微博|网络|微信/g,
+      /短信|电话|威胁/g,
+      /醉酒|酒精/g,
+      /红包/g,
+      /妇产科|分娩|产妇/g,
+      /儿科|儿童/g,
+      /急诊科|急诊/g,
+      /住院|住院部/g,
+    ];
+    patterns.forEach((p) => {
+      const m = text.match(p);
+      if (m) kwKeywords.push(...new Set(m));
+    });
+  };
+  extractKws(desc);
+
+  let sql = `
+    SELECT * FROM preparedness_plans 
+    WHERE type = ? 
+    ORDER BY use_count DESC, created_at DESC 
+    LIMIT 10
+  `;
+  const candidates = db.prepare(sql).all(type);
+
+  const matches = candidates.map((p) => {
+    let score = 0;
+    const reasons = [];
+
+    score += (p.use_count || 0) * 2;
+
+    if (
+      hospital &&
+      p.applicable_hospitals &&
+      p.applicable_hospitals.includes(hospital)
+    ) {
+      score += 15;
+      reasons.push(`适用医院匹配（${hospital}）`);
+    }
+
+    if (
+      department &&
+      p.applicable_departments &&
+      p.applicable_departments.includes(department)
+    ) {
+      score += 10;
+      reasons.push(`适用科室匹配（${department}）`);
+    }
+
+    if (p.qualitative) {
+      kwKeywords.forEach((kw) => {
+        if (p.qualitative.includes(kw)) {
+          score += 3;
+          reasons.push(`关键词匹配（${kw}）`);
+        }
+      });
+    }
+    if (p.key_points) {
+      kwKeywords.forEach((kw) => {
+        if (p.key_points.includes(kw)) {
+          score += 2;
+        }
+      });
+    }
+
+    if (reasons.length === 0) {
+      reasons.push(`同类型历史预案（${INCIDENT_TYPES[p.type] || p.type}）`);
+    }
+
+    return {
+      id: p.id,
+      plan_no: p.plan_no,
+      type: p.type,
+      type_text: INCIDENT_TYPES[p.type] || p.type,
+      title: p.title,
+      qualitative: p.qualitative,
+      key_points: p.key_points,
+      reference_incident_no: p.reference_incident_no,
+      use_count: p.use_count || 0,
+      score,
+      match_reasons: reasons,
+      suggested_steps: (() => {
+        try {
+          return JSON.parse(p.suggested_steps);
+        } catch {
+          return [];
+        }
+      })(),
+    };
+  });
+
+  matches.sort((a, b) => b.score - a.score);
+  const topMatches = matches.slice(0, 3);
+
+  const suggestions = [];
+  if (topMatches.length > 0) {
+    const top = topMatches[0];
+    suggestions.push({
+      type: "primary",
+      title: "建议优先参考",
+      content: top.title,
+      plan_id: top.id,
+      plan_no: top.plan_no,
+    });
+  }
+
+  const highRiskHospitals = db
+    .prepare(
+      `
+      SELECT hospital, COUNT(*) as count FROM incidents 
+      WHERE report_time >= DATE('now', '-30 days') 
+      GROUP BY hospital HAVING count >= 3
+      ORDER BY count DESC
+    `,
+    )
+    .all();
+  const highRiskDepts = db
+    .prepare(
+      `
+      SELECT hospital, department, COUNT(*) as count FROM incidents 
+      WHERE report_time >= DATE('now', '-30 days') 
+      GROUP BY hospital, department HAVING count >= 2
+      ORDER BY count DESC
+    `,
+    )
+    .all();
+
+  let riskTip = null;
+  const targetHrHospital = highRiskHospitals.find(
+    (h) => h.hospital === hospital,
+  );
+  const targetHrDept = highRiskDepts.find(
+    (d) => d.hospital === hospital && d.department === department,
+  );
+  if (targetHrHospital || targetHrDept) {
+    const parts = [];
+    if (targetHrHospital) {
+      parts.push(
+        `【${targetHrHospital.hospital}】近30天发生${targetHrHospital.count}起案事件，属高发单位`,
+      );
+    }
+    if (targetHrDept) {
+      parts.push(
+        `【${targetHrDept.hospital}${targetHrDept.department}】近30天发生${targetHrDept.count}起，属高发科室`,
+      );
+    }
+    riskTip = parts.join("；");
+  }
+
+  res.json({
+    matches: topMatches,
+    suggestions,
+    risk_tip: riskTip,
+    high_risk_hospitals: highRiskHospitals,
+    high_risk_departments: highRiskDepts,
+  });
+});
+
+app.post("/api/plans/:id/increment", (req, res) => {
+  const { id } = req.params;
+  db.prepare(
+    "UPDATE preparedness_plans SET use_count = use_count + 1 WHERE id = ?",
+  ).run(id);
+  const plan = db
+    .prepare("SELECT id, use_count FROM preparedness_plans WHERE id = ?")
+    .get(id);
+  res.json(plan);
+});
+
+app.get("/api/plans/:id", (req, res) => {
+  const { id } = req.params;
+  const plan = db
+    .prepare("SELECT * FROM preparedness_plans WHERE id = ?")
+    .get(id);
+  if (!plan) {
+    return res.status(404).json({ error: "预案不存在" });
+  }
+  db.prepare(
+    "UPDATE preparedness_plans SET use_count = use_count + 1 WHERE id = ?",
+  ).run(id);
+  plan.use_count = (plan.use_count || 0) + 1;
+
+  res.json({
+    ...plan,
+    type_text: INCIDENT_TYPES[plan.type] || plan.type,
+    suggested_steps: (() => {
+      try {
+        return JSON.parse(plan.suggested_steps);
+      } catch {
+        return [];
+      }
+    })(),
+  });
+});
+
+app.get("/api/stats/high-risk", (req, res) => {
+  const { threshold_hospital = 3, threshold_dept = 2, days = 30 } = req.query;
+
+  const hospitalRows = db
+    .prepare(
+      `
+      SELECT hospital, COUNT(*) as count,
+             SUM(CASE WHEN urgency_level = 'critical' THEN 1 ELSE 0 END) as critical_count,
+             SUM(CASE WHEN urgency_level = 'high' THEN 1 ELSE 0 END) as high_count
+      FROM incidents 
+      WHERE report_time >= DATE('now', ? || ' days') 
+      GROUP BY hospital HAVING count >= ?
+      ORDER BY count DESC
+    `,
+    )
+    .all(`-${days}`, Number(threshold_hospital));
+
+  const deptRows = db
+    .prepare(
+      `
+      SELECT hospital, department, COUNT(*) as count,
+             SUM(CASE WHEN urgency_level = 'critical' THEN 1 ELSE 0 END) as critical_count,
+             SUM(CASE WHEN urgency_level = 'high' THEN 1 ELSE 0 END) as high_count
+      FROM incidents 
+      WHERE report_time >= DATE('now', ? || ' days') 
+      GROUP BY hospital, department HAVING count >= ?
+      ORDER BY count DESC
+    `,
+    )
+    .all(`-${days}`, Number(threshold_dept));
+
+  const recentStart = db
+    .prepare(
+      "SELECT COUNT(*) as count FROM incidents WHERE report_time >= DATE('now', '-7 days')",
+    )
+    .get().count;
+  const prevStart = db
+    .prepare(
+      "SELECT COUNT(*) as count FROM incidents WHERE report_time >= DATE('now', '-14 days') AND report_time < DATE('now', '-7 days')",
+    )
+    .get().count;
+  const weekGrowth = prevStart
+    ? Number((((recentStart - prevStart) / prevStart) * 100).toFixed(1))
+    : recentStart > 0
+      ? 100
+      : 0;
+
+  res.json({
+    high_risk_hospitals: hospitalRows,
+    high_risk_departments: deptRows,
+    summary: {
+      total_high_risk_hospitals: hospitalRows.length,
+      total_high_risk_departments: deptRows.length,
+      recent_week_count: recentStart,
+      previous_week_count: prevStart,
+      week_growth_rate: weekGrowth,
+    },
+  });
+});
+
+app.get("/api/stats/by-department", (req, res) => {
+  const { hospital } = req.query;
+  let sql = `
+    SELECT hospital, department, COUNT(*) as count,
+           AVG(CASE WHEN status = 'closed' THEN CAST((julianday(close_time) - julianday(report_time)) * 24 AS REAL) END) as avg_hours
+    FROM incidents WHERE 1=1
+  `;
+  const params = [];
+  if (hospital && hospital !== "all") {
+    sql += " AND hospital = ?";
+    params.push(hospital);
+  }
+  sql += " GROUP BY hospital, department ORDER BY count DESC";
+
+  const rows = db.prepare(sql).all(...params);
+  const result = rows.map((r) => ({
+    ...r,
+    avg_hours: r.avg_hours ? Number(r.avg_hours.toFixed(1)) : 0,
+  }));
+  res.json(result);
 });
 
 app.listen(PORT, () => {

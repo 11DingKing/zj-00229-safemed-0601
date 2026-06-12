@@ -79,4 +79,31 @@ export default {
   getTaskDrilldown(params) {
     return request.get("/stats/tasks/drilldown", { params });
   },
+
+  getReview(incidentId) {
+    return request.get(`/reviews/${incidentId}`);
+  },
+  saveReview(incidentId, data) {
+    return request.post(`/reviews/${incidentId}`, data);
+  },
+
+  getPlans(params) {
+    return request.get("/plans", { params });
+  },
+  getPlan(id) {
+    return request.get(`/plans/${id}`);
+  },
+  matchPlans(params) {
+    return request.get("/plans/match", { params });
+  },
+  incrementPlanUse(id) {
+    return request.post(`/plans/${id}/increment`);
+  },
+
+  getHighRiskStats(params) {
+    return request.get("/stats/high-risk", { params });
+  },
+  getStatsByDepartment(params) {
+    return request.get("/stats/by-department", { params });
+  },
 };

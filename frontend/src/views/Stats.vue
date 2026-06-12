@@ -1,5 +1,80 @@
 <template>
   <div>
+    <el-alert
+      v-if="
+        highRisk.summary &&
+        (highRisk.summary.total_high_risk_hospitals > 0 ||
+          highRisk.summary.total_high_risk_departments > 0)
+      "
+      type="error"
+      show-icon
+      :closable="false"
+      style="margin-bottom: 20px"
+    >
+      <template #title>
+        <div
+          style="display: flex; align-items: center; gap: 24px; flex-wrap: wrap"
+        >
+          <span>
+            <strong style="font-size: 15px; color: #991b1b">
+              <el-icon style="vertical-align: -2px"><WarningFilled /></el-icon>
+              风险预警看板（近30天）：
+            </strong>
+          </span>
+          <span>
+            高发单位
+            <el-tag
+              type="danger"
+              effect="dark"
+              size="small"
+              style="margin-left: 6px"
+            >
+              {{ highRisk.summary.total_high_risk_hospitals }} 家
+            </el-tag>
+          </span>
+          <span>
+            高发科室
+            <el-tag
+              type="warning"
+              effect="dark"
+              size="small"
+              style="margin-left: 6px"
+            >
+              {{ highRisk.summary.total_high_risk_departments }} 个
+            </el-tag>
+          </span>
+          <span v-if="highRisk.summary.recent_week_count !== undefined">
+            近7天接报
+            <el-tag type="danger" size="small" style="margin-left: 6px">
+              {{ highRisk.summary.recent_week_count }} 起
+            </el-tag>
+          </span>
+          <span v-if="highRisk.summary.week_growth_rate > 0">
+            周环比
+            <el-tag
+              type="danger"
+              effect="plain"
+              size="small"
+              style="margin-left: 6px"
+            >
+              ↑ {{ highRisk.summary.week_growth_rate }}%
+            </el-tag>
+          </span>
+          <span v-else-if="highRisk.summary.week_growth_rate < 0">
+            周环比
+            <el-tag
+              type="success"
+              effect="plain"
+              size="small"
+              style="margin-left: 6px"
+            >
+              ↓ {{ Math.abs(highRisk.summary.week_growth_rate) }}%
+            </el-tag>
+          </span>
+        </div>
+      </template>
+    </el-alert>
+
     <el-row :gutter="16" style="margin-bottom: 20px">
       <el-col :span="6">
         <div class="stat-card">
@@ -286,6 +361,101 @@
                   "
                 >
                   {{ item.count }}件
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16" style="margin-bottom: 16px">
+      <el-col :span="12">
+        <div class="detail-card">
+          <h3 class="detail-section-title">
+            <el-icon
+              style="vertical-align: -2px; margin-right: 4px; color: #dc2626"
+              ><WarningFilled
+            /></el-icon>
+            高发单位预警（近30天）
+          </h3>
+          <div
+            v-if="highRisk.high_risk_hospitals.length === 0"
+            style="color: #6b7280; text-align: center; padding: 20px"
+          >
+            暂无高发单位预警
+          </div>
+          <div v-else style="display: flex; flex-direction: column; gap: 10px">
+            <div
+              v-for="h in highRisk.high_risk_hospitals"
+              :key="h.hospital"
+              class="risk-card rc-hospital"
+            >
+              <div class="risk-head">
+                <span class="risk-name">{{ h.hospital }}</span>
+                <el-tag type="danger" effect="dark" size="small">
+                  {{ h.count }} 起
+                </el-tag>
+              </div>
+              <div class="risk-sub">
+                <span v-if="h.critical_count">
+                  <el-tag size="small" type="danger" effect="plain">
+                    特急 {{ h.critical_count }}
+                  </el-tag>
+                </span>
+                <span v-if="h.high_count" style="margin-left: 6px">
+                  <el-tag size="small" type="warning" effect="plain">
+                    紧急 {{ h.high_count }}
+                  </el-tag>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </el-col>
+
+      <el-col :span="12">
+        <div class="detail-card">
+          <h3 class="detail-section-title">
+            <el-icon
+              style="vertical-align: -2px; margin-right: 4px; color: #d97706"
+              ><AlarmClock
+            /></el-icon>
+            高发科室预警（近30天）
+          </h3>
+          <div
+            v-if="highRisk.high_risk_departments.length === 0"
+            style="color: #6b7280; text-align: center; padding: 20px"
+          >
+            暂无高发科室预警
+          </div>
+          <div v-else style="display: flex; flex-direction: column; gap: 10px">
+            <div
+              v-for="d in highRisk.high_risk_departments.slice(0, 8)"
+              :key="d.hospital + d.department"
+              class="risk-card rc-department"
+            >
+              <div class="risk-head">
+                <span class="risk-name">
+                  <span style="color: #64748b; font-weight: 400">{{
+                    d.hospital
+                  }}</span>
+                  {{ d.department }}
+                </span>
+                <el-tag type="warning" effect="dark" size="small">
+                  {{ d.count }} 起
+                </el-tag>
+              </div>
+              <div class="risk-sub">
+                <span v-if="d.critical_count">
+                  <el-tag size="small" type="danger" effect="plain">
+                    特急 {{ d.critical_count }}
+                  </el-tag>
+                </span>
+                <span v-if="d.high_count" style="margin-left: 6px">
+                  <el-tag size="small" type="warning" effect="plain">
+                    紧急 {{ d.high_count }}
+                  </el-tag>
                 </span>
               </div>
             </div>
@@ -601,6 +771,12 @@ const overview = ref({
 const byTypeData = ref([]);
 const byHospitalData = ref([]);
 
+const highRisk = ref({
+  high_risk_hospitals: [],
+  high_risk_departments: [],
+  summary: null,
+});
+
 const taskOverview = ref({
   total: 0,
   pending_acknowledge: 0,
@@ -706,6 +882,18 @@ const fetchDeadlineRate = () => {
   });
 };
 
+const fetchHighRisk = () => {
+  api
+    .getHighRiskStats({ threshold_hospital: 3, threshold_dept: 2, days: 30 })
+    .then((res) => {
+      highRisk.value = {
+        high_risk_hospitals: res.high_risk_hospitals || [],
+        high_risk_departments: res.high_risk_departments || [],
+        summary: res.summary || null,
+      };
+    });
+};
+
 const drilldownDept = (row) => {
   drilldownDeptName.value = row.department;
   drilldownStatus.value = "all";
@@ -729,6 +917,7 @@ onMounted(() => {
   fetchByHospital();
   fetchTaskOverview();
   fetchDeadlineRate();
+  fetchHighRisk();
 });
 </script>
 
@@ -804,5 +993,43 @@ onMounted(() => {
 .ds-acknowledged {
   background: #dbeafe;
   color: #1e40af;
+}
+
+.risk-card {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border-left: 4px solid;
+}
+
+.rc-hospital {
+  background: #fef2f2;
+  border-left-color: #ef4444;
+  border: 1px solid #fecaca;
+  border-left-width: 1px;
+  border-left-width: 4px;
+}
+
+.rc-department {
+  background: #fff7ed;
+  border-left-color: #f97316;
+  border: 1px solid #fed7aa;
+  border-left-width: 4px;
+}
+
+.risk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.risk-name {
+  font-weight: 600;
+  font-size: 14px;
+  color: #111827;
+}
+
+.risk-sub {
+  font-size: 12px;
 }
 </style>
