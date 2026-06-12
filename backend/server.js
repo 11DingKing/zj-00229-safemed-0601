@@ -183,6 +183,13 @@ app.post("/api/incidents", (req, res) => {
   });
 });
 
+const VALID_TRANSITIONS = {
+  reported: ["responding"],
+  responding: ["investigating"],
+  investigating: ["closed"],
+  closed: [],
+};
+
 app.post("/api/incidents/:id/disposition", (req, res) => {
   const { id } = req.params;
   const { status, action, department, operator, remark } = req.body;
@@ -194,6 +201,15 @@ app.post("/api/incidents/:id/disposition", (req, res) => {
   const incident = db.prepare("SELECT * FROM incidents WHERE id = ?").get(id);
   if (!incident) {
     return res.status(404).json({ error: "事件不存在" });
+  }
+
+  const allowed = VALID_TRANSITIONS[incident.status];
+  if (!allowed || !allowed.includes(status)) {
+    const statusText = STATUS_MAP[status] || status;
+    const currentText = STATUS_MAP[incident.status] || incident.status;
+    return res.status(400).json({
+      error: `状态流转不合法：当前状态「${currentText}」不可流转至「${statusText}」，仅允许 ${allowed.map((s) => "「" + STATUS_MAP[s] + "」").join("→")}`,
+    });
   }
 
   const now = new Date().toISOString().replace("T", " ").slice(0, 19);

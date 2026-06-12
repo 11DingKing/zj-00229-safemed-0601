@@ -178,6 +178,7 @@
             v-model="dispositionForm.status"
             placeholder="请选择状态"
             style="width: 100%"
+            disabled
           >
             <el-option
               v-for="s in availableStatuses"
@@ -190,16 +191,15 @@
         <el-form-item label="处置动作" prop="action">
           <el-select
             v-model="dispositionForm.action"
-            placeholder="请选择或输入"
+            placeholder="请选择处置动作"
             style="width: 100%"
-            filterable
-            allow-create
           >
-            <el-option label="联动响应" value="联动响应" />
-            <el-option label="调查" value="调查" />
-            <el-option label="处理结案" value="处理结案" />
-            <el-option label="现场处置" value="现场处置" />
-            <el-option label="舆情引导" value="舆情引导" />
+            <el-option
+              v-for="a in availableActions"
+              :key="a.value"
+              :label="a.label"
+              :value="a.value"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="执行部门" prop="department">
@@ -345,15 +345,35 @@ const opinionRules = {
   url: [{ required: true, message: "请输入舆情链接", trigger: "blur" }],
 };
 
-const STATUS_FLOW = ["reported", "responding", "investigating", "closed"];
+const NEXT_STATUS = {
+  reported: "responding",
+  responding: "investigating",
+  investigating: "closed",
+};
 
 const availableStatuses = computed(() => {
   if (!incident.value) return [];
-  const currentIdx = STATUS_FLOW.indexOf(incident.value.status);
-  return dict.value.statuses.filter((s) => {
-    const idx = STATUS_FLOW.indexOf(s.value);
-    return idx >= currentIdx;
-  });
+  const nextStatus = NEXT_STATUS[incident.value.status];
+  if (!nextStatus) return [];
+  return dict.value.statuses.filter((s) => s.value === nextStatus);
+});
+
+const STATUS_ACTION_MAP = {
+  responding: [
+    { label: "联动响应", value: "联动响应" },
+    { label: "现场处置", value: "现场处置" },
+    { label: "舆情引导", value: "舆情引导" },
+  ],
+  investigating: [
+    { label: "调查", value: "调查" },
+    { label: "现场处置", value: "现场处置" },
+    { label: "舆情引导", value: "舆情引导" },
+  ],
+  closed: [{ label: "处理结案", value: "处理结案" }],
+};
+
+const availableActions = computed(() => {
+  return STATUS_ACTION_MAP[dispositionForm.status] || [];
 });
 
 const spreadLevelText = (level) => {
@@ -377,8 +397,9 @@ const fetchDict = () => {
 
 const openDispositionDialog = () => {
   if (!incident.value) return;
-  dispositionForm.status =
-    incident.value.status === "reported" ? "responding" : incident.value.status;
+  const nextStatus = NEXT_STATUS[incident.value.status];
+  if (!nextStatus) return;
+  dispositionForm.status = nextStatus;
   dispositionForm.action = "";
   dispositionForm.department = "";
   dispositionForm.operator = "";
