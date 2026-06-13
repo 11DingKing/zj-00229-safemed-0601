@@ -3,7 +3,7 @@ const cors = require("cors");
 const db = require("./database");
 
 const app = express();
-const PORT = 3002;
+const PORT = process.env.PORT || 3002;
 
 app.use(cors());
 app.use(express.json());
@@ -1533,6 +1533,10 @@ app.get("/api/stats/by-department", (req, res) => {
   res.json(result);
 });
 
-app.listen(PORT, () => {
-  console.log(`SafeMed 后端服务运行在 http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`SafeMed 后端服务运行在 http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

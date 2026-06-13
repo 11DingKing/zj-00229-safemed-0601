@@ -1,10 +1,14 @@
 const Database = require("better-sqlite3");
 const path = require("path");
 
-const dbPath = path.join(__dirname, "data", "safemed.db");
+const dbPath =
+  process.env.SAFEMED_DB_PATH || path.join(__dirname, "data", "safemed.db");
+const isMemoryDb = dbPath === ":memory:";
 const db = new Database(dbPath);
 
-db.pragma("journal_mode = WAL");
+if (!isMemoryDb) {
+  db.pragma("journal_mode = WAL");
+}
 db.pragma("foreign_keys = ON");
 
 function initDatabase() {
@@ -1236,6 +1240,8 @@ function seedInitialData() {
 }
 
 initDatabase();
-seedInitialData();
+if (!process.env.SAFEMED_SKIP_SEED) {
+  seedInitialData();
+}
 
 module.exports = db;
